@@ -2,11 +2,19 @@
 import {reactive, onMounted, onUpdated} from 'vue';
 import axios from 'axios';
 import {useSessionStorage} from '@vueuse/core';
+import Cookies from 'universal-cookie';
 
 const cartSession = useSessionStorage("cart", []);
 
+const cookies = new Cookies(null, {path: '/'});
+
 const state = reactive({
-  cart: []
+  cart: [],
+  form: {
+    name: '',
+    phone: '',
+    address: ''
+  }
 })
 
 const getProdInCart = async () =>{
@@ -62,6 +70,87 @@ onUpdated(()=>{
     cartSession.value = sessionNew;
   }
 });
+
+// Xoá sản phẩm khỏi giỏ hàng lưu ở session
+const onDelete = (prodId) => {
+  // filter => để tạo ra một danh sách mới theo điều kiện
+  // danh sách mới này sẽ không chứa sản phẩm có id là prodId
+  // cập nhật vào state để có giá trị mới nhất
+
+  const confirmDelete = confirm("Ban co muon xoa san pham khoi gio hang khong?");
+
+  if(!confirmDelete) return;
+
+  state.cart = state.cart.filter(item => {
+    return item.id != prodId;
+  });
+}
+
+const userOrder = async () => {
+  try{
+    // Lấy user ở cookie
+    const userId = cookies.get("USER_ID");
+    // Lấy thông tin sản phẩm mới nhất ở json-server
+    //    từ danh sách sản phẩm trong session 
+    let products = [];
+    let checkError = false;
+    for(let cart of cartSession.value){
+      const responseData = await axios({
+        method: 'GET',
+        url: `http://localhost:3000/products/${cart.id}`
+      });
+
+      if(responseData.data != null){
+        // Sản phẩm lưu trong giỏ hàng đã ngừng bán
+        if(responseData.data.status != 'ACTIVE'){
+          checkError = true;
+        }
+        // Số lượng sản phẩm cần mua lớn hơn số lượng đang được lưu trữ
+        if(responseData.data.quantity < cart.quantity){
+          checkError = true;
+        }
+        products = [
+          ...products,
+          {
+            ...responseData.data,
+            quantityCart: cart.quantity
+          }
+        ]
+      }
+    }
+
+    // Thông báo nếu có vấn đề
+    // Nếu có bất kỳ sản phẩm nào ngừng bán hoặc không đủ số lượng 
+    if(checkError){
+      const confirmOrder = confirm("Có một vài sản phẩm không thể đặt. Bạn có đồng ý đặt các sản phẩm khả dụng còn lại không?");
+      // Nếu không đồng ý đặt các sản phẩm có thể đặt ngưng không làm gì cả
+      if(!confirmOrder) return;
+    }
+    // Thêm vào giỏ hàng với cấu trúc sau
+    const order = {
+      "userId": "id của người dùng đặt hàng",
+      "address": `${state.form.name}, ${state.form.phone}, ${state.form.address}`,
+      "totalAmount": 100000,
+      "status": 1,
+      "createdAt": (new Date()).toLocaleString(),
+      "updatedAt": (new Date()).toLocaleString(),
+      "items": [
+        {
+          "title": "Tên sản phẩm",
+          "price": "Giá tại thời điểm đặt hàng",
+          "quantity": "Số lượng đặt hàng"
+        },
+        {
+          "title": "Tên sản phẩm",
+          "price": "Giá tại thời điểm đặt hàng",
+          "quantity": "Số lượng đặt hàng"
+        }
+      ]
+    }
+  }catch(e){
+    console.error(e)
+  }
+}
 </script>
 
 <template>
@@ -97,10 +186,30 @@ onUpdated(()=>{
                       <p class="text-danger">{{ item.quantityCart * item.price }}</p>
                     </td>
                     <td>
+                      <button @click="onDelete(item.id)" class="btn btn-danger">Xoá</button>
                     </td>
                 </tr>
             </tbody>
-            </table>
+        </table>
+
+        <div class="offset-3 col-6">
+          <div class="mb-3">
+            <label for="exampleFormControlInput1" class="form-label">Họ và tên người nhận</label>
+            <input v-model="state.form.name" type="text" class="form-control">
+          </div>
+
+          <div class="mb-3">
+            <label for="exampleFormControlInput1" class="form-label">Số điện thoại</label>
+            <input v-model="state.form.phone" type="text" class="form-control">
+          </div>
+
+          <div class="mb-3">
+            <label for="exampleFormControlInput1" class="form-label">Địa chỉ nhận hàng</label>
+            <input v-model="state.form.address" type="text" class="form-control">
+          </div>
+
+          <button class="btn btn-primary">Đặt hàng</button>
+        </div>  
     </div>
 </template>
 
