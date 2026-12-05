@@ -127,28 +127,51 @@ const userOrder = async () => {
       if(!confirmOrder) return;
     }
     // Thêm vào giỏ hàng với cấu trúc sau
-    const order = {
-      "userId": "id của người dùng đặt hàng",
+    let totalAmount = 0;
+    let orderItems = [];
+
+    products.forEach(item=>{
+      console.log(item);
+      if(item.status == 'ACTIVE' && item.quantity >= item.quantityCart){
+        totalAmount += item.quantityCart * item.price;
+        orderItems = [
+          ...orderItems,
+          {
+            "title": item.title,
+            "price": item.price,
+            "quantity": item.quantityCart
+          }
+        ]
+      }
+    });
+
+    const orderData = {
+      "userId": userId,
       "address": `${state.form.name}, ${state.form.phone}, ${state.form.address}`,
-      "totalAmount": 100000,
+      "totalAmount": totalAmount,
       "status": 1,
       "createdAt": (new Date()).toLocaleString(),
       "updatedAt": (new Date()).toLocaleString(),
-      "items": [
-        {
-          "title": "Tên sản phẩm",
-          "price": "Giá tại thời điểm đặt hàng",
-          "quantity": "Số lượng đặt hàng"
-        },
-        {
-          "title": "Tên sản phẩm",
-          "price": "Giá tại thời điểm đặt hàng",
-          "quantity": "Số lượng đặt hàng"
-        }
-      ]
+      "items": orderItems
+    };
+
+    const responseData = await axios({
+      method: 'POST',
+      url: 'http://localhost:3000/orders',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      data: JSON.stringify(orderData)
+    });
+
+    if(responseData.status == 201){
+      alert("Đặt hàng thành công");
+    }else{
+      alert("Đặt hàng thất bại");
     }
   }catch(e){
     console.error(e)
+    alert("Đặt hàng thất bại");
   }
 }
 </script>
@@ -208,7 +231,7 @@ const userOrder = async () => {
             <input v-model="state.form.address" type="text" class="form-control">
           </div>
 
-          <button class="btn btn-primary">Đặt hàng</button>
+          <button @click="userOrder" class="btn btn-primary">Đặt hàng</button>
         </div>  
     </div>
 </template>
